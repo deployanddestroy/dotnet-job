@@ -7,6 +7,7 @@ namespace DeployAndDestroy.Job.HttpClients;
 public interface IPokeApiClient
 {
     Task<PokeApiListResult<Pokemon>> GetPokemonsAsync();
+    Task<Pokemon?> GetPokemonByName(string name, CancellationToken token);
 }
 
 public class PokeApiClient : IPokeApiClient
@@ -23,6 +24,16 @@ public class PokeApiClient : IPokeApiClient
         _logger = logger;
     }
 
+    public async Task<Pokemon?> GetPokemonByName(string name, CancellationToken token)
+    {
+        var response = await _client.GetFromJsonAsync<Pokemon>($"v2/pokemon/{name}", new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+        }, token);
+        return response;
+    }
+
     public async Task<PokeApiListResult<Pokemon>> GetPokemonsAsync()
     {
         var results = new PokeApiListResult<Pokemon>([], null, null);
@@ -31,7 +42,8 @@ public class PokeApiClient : IPokeApiClient
         {
             var response = await _client.GetFromJsonAsync<PokeApiListResult<Pokemon>>("v2/pokemon", new JsonSerializerOptions
             {
-                PropertyNameCaseInsensitive = true
+                PropertyNameCaseInsensitive = true,
+                PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
             });
             if (response != null) results = response;
         } catch (JsonException ex)

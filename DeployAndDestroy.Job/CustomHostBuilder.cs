@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using StackExchange.Redis;
 
 namespace DeployAndDestroy.Job;
 
@@ -42,24 +43,7 @@ public class CustomHostBuilder
     private static void AddServices(IHostBuilder hostBuilder, string[] args) =>
         hostBuilder.ConfigureServices((context, services) =>
         {
-            // Get options from config
-            var redisOptions = context.Configuration.GetSection("Redis").Get<RedisOptions>();
-            // Exit early if required stuff is null
-            if (string.IsNullOrWhiteSpace(redisOptions?.Host)) throw new ArgumentNullException(nameof(redisOptions.Host));
-            // Add Redis to DI bucket
-            services.AddStackExchangeRedisCache(options =>
-            {
-                options.ConfigurationOptions = new StackExchange.Redis.ConfigurationOptions
-                {
-                    EndPoints =
-                    {
-                        { redisOptions.Host ?? "localhost", redisOptions.Port }
-                    },
-                    KeepAlive = 180,
-                    Password = redisOptions.Password,
-                    Ssl = redisOptions.Ssl
-                };
-            });
+            AddRedis(context, services);
 
             // Add PokeApi http client
             services.AddHttpClient<IPokeApiClient, PokeApiClient>(client =>
@@ -70,4 +54,25 @@ public class CustomHostBuilder
             // Add the service that actually does the work
             services.AddScoped<CacheService>();
         });
+
+    private static void AddRedis(HostBuilderContext context, IServiceCollection services)
+    {
+        // Get options from config
+        var redisOptions = context.Configuration.GetSection("Redis").Get<RedisOptions>();
+        // Exit early if required stuff is null
+        if (string.IsNullOrWhiteSpace(redisOptions?.Host)) throw new ArgumentNullException(nameof(redisOptions.Host));
+
+        var multiplexer = ConnectionMultiplexer.Connect(new ConfigurationOptions
+        {
+            EndPoints =
+                    {
+                        { redisOptions.Host ?? "localhost", redisOptions.Port }
+                    },
+            KeepAlive = 180,
+            Password = redisOptions.Password,
+            Ssl = redisOptions.Ssl
+        });
+
+        services.AddSingleton<IConnectionMultiplexer>(multiplexer);
+    }
 }
